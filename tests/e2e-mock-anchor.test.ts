@@ -87,4 +87,30 @@ describe("End-to-End SEP-1 -> SEP-10 -> SEP-38 -> SEP-24 flow against live MockA
     const listed = await sep24.listTransactions(token, { asset_code: "USDC", kind: "deposit" });
     assert.ok(listed.some((t) => t.id === interactive.id));
   });
+
+  it("handles CORS preflight OPTIONS requests with HTTP 204 across routes", async () => {
+    const routes = [
+      "/.well-known/stellar.toml",
+      "/auth",
+      "/sep24/transactions/deposit/interactive",
+      "/sep38/quote",
+    ];
+    for (const route of routes) {
+      const res = await fetch(`${baseUrl}${route}`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "http://localhost:3000",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Authorization, Content-Type",
+        },
+      });
+      assert.equal(res.status, 204, `Expected 204 for OPTIONS ${route}`);
+      assert.equal(res.headers.get("access-control-allow-origin"), "*");
+      assert.ok(res.headers.get("access-control-allow-methods")?.includes("OPTIONS"));
+      assert.ok(res.headers.get("access-control-allow-methods")?.includes("POST"));
+      const allowHeaders = res.headers.get("access-control-allow-headers") ?? "";
+      assert.ok(allowHeaders.includes("Authorization"));
+      assert.ok(allowHeaders.includes("Content-Type"));
+    }
+  });
 });

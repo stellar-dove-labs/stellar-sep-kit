@@ -49,6 +49,102 @@ export function isSep10TokenExpired(
   return payload.exp <= nowSec + skewSeconds;
 }
 
+export interface VerifySep10JwtClaimsOptions {
+  expectedAccount: string;
+  expectedMemo?: string;
+  expectedIssuer?: string;
+}
+
+/**
+ * Verifies SEP-10 JWT claims against the expected account and issuer.
+ */
+export function verifySep10JwtClaims(
+  token: string,
+  options: VerifySep10JwtClaimsOptions
+): Sep10JwtPayload {
+  const { expectedAccount, expectedMemo, expectedIssuer } = options;
+
+  if (!isValidStellarAccount(expectedAccount)) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "Invalid expected Stellar account"
+    );
+  }
+
+  if (
+    expectedMemo !== undefined &&
+    !/^\d+$/.test(expectedMemo)
+  ) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "Expected memo must be a numeric string"
+    );
+  }
+
+  const payload = decodeSep10Jwt(token);
+
+  const expectedSubject =
+    expectedMemo === undefined
+      ? expectedAccount
+      : `${expectedAccount}:${expectedMemo}`;
+
+  if (payload.sub !== expectedSubject) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT subject does not match the expected account and memo"
+    );
+  }
+
+  if (
+    expectedIssuer !== undefined &&
+    payload.iss !== expectedIssuer
+  ) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT issuer does not match the expected issuer"
+    );
+  }
+
+  if (
+    typeof payload.iat !== "number" ||
+    !Number.isFinite(payload.iat)
+  ) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT has an invalid issued-at claim"
+    );
+  }
+
+  if (
+    typeof payload.exp !== "number" ||
+    !Number.isFinite(payload.exp)
+  ) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT has an invalid expiration claim"
+    );
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  if (payload.iat > nowSeconds) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT issued-at claim is in the future"
+    );
+  }
+
+  if (payload.exp <= nowSeconds) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "SEP-10 JWT has expired"
+    );
+  }
+
+  return payload;
+}
+
+
 export class Sep10Client {
   public readonly webAuthEndpoint: string;
 

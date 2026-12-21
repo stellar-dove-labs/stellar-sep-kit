@@ -48,10 +48,16 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+} as const;
+
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
+    ...CORS_HEADERS,
   });
   res.end(JSON.stringify(payload));
 }
@@ -173,11 +179,17 @@ export class MockAnchorServer {
     const parsedUrl = new URL(req.url ?? "/", this.baseUrl);
     const pathname = parsedUrl.pathname;
 
+    if (method === "OPTIONS") {
+      res.writeHead(204, CORS_HEADERS);
+      res.end();
+      return;
+    }
+
     // SEP-1: /.well-known/stellar.toml
     if (method === "GET" && pathname === "/.well-known/stellar.toml") {
       res.writeHead(200, {
         "Content-Type": "text/plain; charset=utf-8",
-        "Access-Control-Allow-Origin": "*",
+        ...CORS_HEADERS,
       });
       res.end(this.renderToml());
       return;

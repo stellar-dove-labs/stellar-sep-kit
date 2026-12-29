@@ -296,19 +296,122 @@ export interface Sep38QuoteResponse {
 
 // ---------- Validation Helpers ----------
 
-const STELLAR_PUBLIC_KEY_RE = /^G[A-Z2-7]{55}$/;
-const STELLAR_MUXED_KEY_RE = /^M[A-Z2-7]{68}$/;
-const STELLAR_CONTRACT_ID_RE = /^C[A-Z2-7]{55}$/;
-
-export function isValidStellarPublicKey(value: string): boolean {
-  return STELLAR_PUBLIC_KEY_RE.test(value);
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const BASE32_LOOKUP = new Int8Array(128).fill(-1);
+for (let i = 0; i < BASE32_ALPHABET.length; i++) {
+  BASE32_LOOKUP[BASE32_ALPHABET.charCodeAt(i)] = i;
 }
 
+const STRKEY_VERSION_ED25519_PUBLIC_KEY = 6 << 3; // 'G' (0x30)
+const STRKEY_VERSION_MED25519_PUBLIC_KEY = 12 << 3; // 'M' (0x60)
+const STRKEY_VERSION_CONTRACT = 2 << 3; // 'C' (0x10)
+
+/**
+ * Computes the CRC-16/XModem checksum (polynomial 0x1021, init 0x0000) used by Stellar StrKeys.
+ */
+function crc16Xmodem(data: Uint8Array): number {
+  let crc = 0x0000;
+  for (let i = 0; i < data.length; i++) {
+    crc ^= data[i]! << 8;
+    for (let bit = 0; bit < 8; bit++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  return crc;
+}
+
+/**
+ * Strictly decodes an unpadded uppercase RFC 4648 Base32 string.
+ * Rejects non-alphabet characters, lowercase input, padding, and non-zero trailing bits.
+ */
+function decodeStrictBase32(input: string, expectedByteLength: number): Uint8Array | null {
+  const output = new Uint8Array(expectedByteLength);
+  let bitBuffer = 0;
+  let bitCount = 0;
+  let outIndex = 0;
+
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code >= 128) return null;
+    const val = BASE32_LOOKUP[code]!;
+    if (val === -1) return null;
+
+    bitBuffer = (bitBuffer << 5) | val;
+    bitCount += 5;
+
+    if (bitCount >= 8) {
+      bitCount -= 8;
+      if (outIndex >= expectedByteLength) return null;
+      output[outIndex++] = (bitBuffer >>> bitCount) & 0xff;
+      bitBuffer &= (1 << bitCount) - 1;
+    }
+  }
+
+  // Enforce exact byte length and canonical zero-padded trailing bits (e.g. 1 bit on 69-char M-keys).
+  if (outIndex !== expectedByteLength || bitBuffer !== 0) {
+    return null;
+  }
+
+  return output;
+}
+
+function isValidStrKey(
+  value: string,
+  expectedLength: number,
+  expectedVersionByte: number,
+  expectedPayloadBytes: number
+): boolean {
+  if (typeof value !== "string" || value.length !== expectedLength) {
+    return false;
+  }
+
+  const totalBytes = 1 + expectedPayloadBytes + 2;
+  const decoded = decodeStrictBase32(value, totalBytes);
+  if (!decoded || decoded[0] !== expectedVersionByte) {
+    return false;
+  }
+
+  const payloadWithVersion = decoded.subarray(0, totalBytes - 2);
+  const expectedChecksum = decoded[totalBytes - 2]! | (decoded[totalBytes - 1]! << 8);
+  return crc16Xmodem(payloadWithVersion) === expectedChecksum;
+}
+
+/**
+ * Validates a Stellar Ed25519 public key (`G...`) via strict Base32 decoding,
+ * version-byte verification, and CRC16-XModem checksum validation.
+ */
+export function isValidStellarPublicKey(value: string): boolean {
+  return isValidStrKey(value, 56, STRKEY_VERSION_ED25519_PUBLIC_KEY, 32);
+}
+
+/**
+ * Validates a Stellar SEP-23 muxed account (`M...`) via strict Base32 decoding,
+ * version-byte verification, canonical trailing-bit check, and CRC16-XModem checksum validation.
+ */
+export function isValidStellarMuxedAccount(value: string): boolean {
+  return isValidStrKey(value, 69, STRKEY_VERSION_MED25519_PUBLIC_KEY, 40);
+}
+
+/**
+ * Validates a Soroban contract ID (`C...`) via strict Base32 decoding,
+ * version-byte verification, and CRC16-XModem checksum validation.
+ */
+export function isValidStellarContractId(value: string): boolean {
+  return isValidStrKey(value, 56, STRKEY_VERSION_CONTRACT, 32);
+}
+
+/**
+ * Validates a Stellar account identifier (`G...` public key, `M...` muxed account, or `C...` contract ID).
+ */
 export function isValidStellarAccount(value: string): boolean {
   return (
-    STELLAR_PUBLIC_KEY_RE.test(value) ||
-    STELLAR_MUXED_KEY_RE.test(value) ||
-    STELLAR_CONTRACT_ID_RE.test(value)
+    isValidStellarPublicKey(value) ||
+    isValidStellarMuxedAccount(value) ||
+    isValidStellarContractId(value)
   );
 }
 

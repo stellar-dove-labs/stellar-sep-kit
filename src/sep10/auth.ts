@@ -53,6 +53,8 @@ export interface VerifySep10JwtClaimsOptions {
   expectedAccount: string;
   expectedMemo?: string;
   expectedIssuer?: string;
+  /** Allow this many seconds of clock drift when validating iat and exp. */
+  skewSeconds?: number;
 }
 
 /**
@@ -62,7 +64,19 @@ export function verifySep10JwtClaims(
   token: string,
   options: VerifySep10JwtClaimsOptions
 ): Sep10JwtPayload {
-  const { expectedAccount, expectedMemo, expectedIssuer } = options;
+  const {
+    expectedAccount,
+    expectedMemo,
+    expectedIssuer,
+    skewSeconds = 30,
+  } = options;
+
+  if (!Number.isFinite(skewSeconds) || skewSeconds < 0) {
+    throw new SepKitError(
+      "VALIDATION_ERROR",
+      "skewSeconds must be a non-negative finite number"
+    );
+  }
 
   if (!isValidStellarAccount(expectedAccount)) {
     throw new SepKitError(
@@ -127,14 +141,14 @@ export function verifySep10JwtClaims(
 
   const nowSeconds = Math.floor(Date.now() / 1000);
 
-  if (payload.iat > nowSeconds) {
+  if (payload.iat > nowSeconds + skewSeconds) {
     throw new SepKitError(
       "VALIDATION_ERROR",
       "SEP-10 JWT issued-at claim is in the future"
     );
   }
 
-  if (payload.exp <= nowSeconds) {
+  if (payload.exp <= nowSeconds - skewSeconds) {
     throw new SepKitError(
       "VALIDATION_ERROR",
       "SEP-10 JWT has expired"

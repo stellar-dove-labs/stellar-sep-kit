@@ -1,8 +1,8 @@
-# Curated 84-Issue Roadmap for Drips Wave (Stellar Wave Program)
+# Engineering Roadmap — `stellar-sep-kit`
 
-This backlog contains **84 distinct, well-scoped engineering issues** for `stellar-dove-labs/stellar-sep-kit` across 12 Stellar Ecosystem Proposal & SDK tracks (28 Trivial / 41 Medium / 15 High).
+This document tracks the multi-milestone engineering roadmap for `stellar-dove-labs/stellar-sep-kit` across 12 Stellar Ecosystem Proposal & SDK tracks (35 Trivial / 37 Medium / 12 High).
 
-> **Maintainer Tip for Drips Wave:** Publish this backlog on GitHub to showcase a comprehensive Stellar Anchor/RWA SDK roadmap, leave all issues **unassigned**, and tag **10–15 non-conflicting issues per monthly Wave sprint** in **Maintainers → Issues**.
+> **Contributing via Stellar Wave:** Open tasks from this roadmap are tracked in the [GitHub Issues](https://github.com/stellar-dove-labs/stellar-sep-kit/issues) tab and scheduled across monthly Drips Wave sprints. Please apply and wait to be assigned before opening a pull request.
 
 ---
 

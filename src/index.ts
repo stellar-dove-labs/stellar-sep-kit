@@ -5,7 +5,7 @@ export {
   decodeSep10Jwt,
   isSep10TokenExpired,
   verifySep10JwtClaims,
-  Sep10Client
+  Sep10Client,
 } from "./sep10/auth.js";
 export { Sep24Client } from "./sep24/interactive.js";
 export { Sep38Client } from "./sep38/quotes.js";

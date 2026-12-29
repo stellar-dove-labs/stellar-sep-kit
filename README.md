@@ -67,6 +67,8 @@ const settled = await anchor.requireSep24().pollTransaction(
 ### Spin Up a Local Mock Stellar Anchor
 ```bash
 npm run mock-anchor -- --port 8080
+# add --verbose for a timestamped request log (method, path, status, latency; Authorization is redacted)
+npm run mock-anchor -- --port 8080 --verbose
 ```
 Exposes `/.well-known/stellar.toml`, `/auth`, `/sep24/*`, and `/sep38/*` on `http://127.0.0.1:8080` so your frontend or CI suite can run full SEP workflows completely offline.
 

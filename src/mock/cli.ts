@@ -14,8 +14,10 @@ function parsePort(argv: string[]): number {
 }
 
 async function main(): Promise<void> {
-  const port = parsePort(process.argv.slice(2));
-  const server = new MockAnchorServer({ port });
+  const argv = process.argv.slice(2);
+  const port = parsePort(argv);
+  const verbose = argv.includes("--verbose") || argv.includes("-v");
+  const server = new MockAnchorServer({ port, verbose });
   const info = await server.start();
 
   console.log(`Stellar SEP Mock Anchor listening on ${info.url}`);

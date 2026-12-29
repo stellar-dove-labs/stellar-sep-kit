@@ -14,6 +14,10 @@ export interface MockAnchorOptions {
   signingKey?: string;
   jwtSecret?: string;
   usdToUsdcRate?: number;
+  /** Log one timestamped line per request (method, path, status, latency). Authorization values are always redacted. */
+  verbose?: boolean;
+  /** Where verbose lines go; defaults to console.log. Injectable for tests. */
+  logger?: (line: string) => void;
 }
 
 const DEFAULT_SIGNING_KEY = "GCAUUSJ7YGPLYGB3OW7INK5PM4LESPKUZL6OISODVCX6N6P2AIWECCVO";
@@ -69,6 +73,8 @@ export class MockAnchorServer {
   private readonly signingKey: string;
   private readonly jwtSecret: string;
   private readonly usdToUsdcRate: number;
+  private readonly verbose: boolean;
+  private readonly logger: (line: string) => void;
 
   private readonly challenges = new Map<string, string>();
   private readonly transactions = new Map<string, Sep24Transaction>();
@@ -82,6 +88,8 @@ export class MockAnchorServer {
     this.signingKey = options.signingKey ?? DEFAULT_SIGNING_KEY;
     this.jwtSecret = options.jwtSecret ?? "mock-anchor-local-secret";
     this.usdToUsdcRate = options.usdToUsdcRate ?? 1.005;
+    this.verbose = options.verbose ?? false;
+    this.logger = options.logger ?? ((line) => console.log(line));
   }
 
   get baseUrl(): string {
@@ -419,6 +427,24 @@ export class MockAnchorServer {
     }
 
     this.server = http.createServer((req, res) => {
+      if (this.verbose) {
+        const started = Date.now();
+        // Path only, never the query string, so tokens in a URL cannot leak into logs.
+        let pathname = req.url ?? "/";
+        try {
+          pathname = new URL(req.url ?? "/", this.baseUrl).pathname;
+        } catch {
+          // Keep the raw value if it cannot be parsed.
+        }
+        const auth = req.headers.authorization
+          ? ` Authorization: ${req.headers.authorization.split(" ")[0]} <redacted>`
+          : "";
+        res.on("finish", () => {
+          this.logger(
+            `[${new Date().toISOString()}] ${req.method ?? "GET"} ${pathname} ${res.statusCode} ${Date.now() - started}ms${auth}`
+          );
+        });
+      }
       this.handleRequest(req, res).catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         sendJson(res, 500, { error: message });
